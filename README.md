@@ -1,6 +1,10 @@
 # Engine Doctor
 
+[![CI](https://github.com/aayushbhardwaj2506/engine-doctor/actions/workflows/ci.yml/badge.svg)](https://github.com/aayushbhardwaj2506/engine-doctor/actions/workflows/ci.yml)
+
 **Hear the fault. See the repair.**
+
+**[▶ Try the live demo](https://aayushbhardwaj2506.github.io/engine-doctor/)**. The live microphone and camera work there, because the site is served over HTTPS.
 
 Engine Doctor diagnoses jet engine faults from sound alone, then walks the technician through the repair on an augmented-reality style engine overlay. It runs entirely in the browser, with no server, no installs and no internet needed after the page loads, so it suits remote airbases and flight lines.
 
