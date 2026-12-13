@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Engine Doctor</title>
+<meta name="claude:search" content="Engine Doctor is an acoustic fault finder for jet engines: play or upload an engine sound and it reads the spectrum to diagnose imbalance, misalignment, bearing wear, blade damage or combustion instability. It then shows the repair steps on a cutaway turbofan diagram that can be laid over a camera view or photo, like an AR maintenance guide. Dark hangar look with a live frequency spectrum and red highlight on the faulty part.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#1a2024;--panel:#232b30;--line:#38444b;--ink:#eef2f4;--dim:#a9b5bc;--ti:#c9d1d6;--red:#e8382f;--sky:#7fc4e8;--ok:#8fd19e}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;line-height:1.05;margin:0;font-weight:700}
+h1{font-size:clamp(34px,5vw,52px)}
+h2{font-size:clamp(26px,3vw,34px)}
+h3{font-size:22px}
+p{margin:0}
+button,.btn,select,input{font:inherit}
+button,.btn{min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:#2c363c;color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:8px;font-weight:600}
+button:hover,.btn:hover{border-color:var(--ti)}
+button:focus-visible,.btn:focus-within,input:focus-visible{outline:3px solid var(--sky);outline-offset:2px}
+button.pri{background:var(--red);border-color:var(--red);color:#fff}
+button[aria-pressed=true]{background:var(--ti);color:#111;border-color:var(--ti)}
+.btn input{position:absolute;opacity:0;width:1px;height:1px}
+.btn{position:relative}
+.band{padding-block:clamp(24px,3.5vw,52px);padding-inline:max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+header.band{padding-block:24px 8px;display:block}
+header .wrap{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:8px 24px}
+header p{color:var(--dim);font-size:17px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:20px}
+@media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:clamp(16px,2vw,24px);display:flex;flex-direction:column;gap:16px}
+.head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+.head span{color:var(--dim);font-size:15px}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+#spec{width:100%;height:220px;display:block;background:#12171a;border-radius:10px}
+.chips button{min-height:44px;font-weight:500;font-size:15px}
+.lab{font-size:14px;color:var(--dim)}
+#status{min-height:22px;font-size:15px;color:var(--sky)}
+.verdict{display:flex;justify-content:space-between;align-items:end;gap:12px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:16px}
+#vname{font-family:"Barlow Condensed",sans-serif;font-size:clamp(30px,3.6vw,42px);font-weight:700;line-height:1}
+#vconf{font-family:"Barlow Condensed",sans-serif;font-size:32px;font-weight:700;color:var(--red)}
+#vsign{color:var(--dim)}
+.bars{display:grid;gap:6px}
+.bar{display:grid;grid-template-columns:minmax(0,10em) minmax(0,1fr) 3.2em;gap:10px;align-items:center;font-size:15px}
+.bar i{display:block;height:10px;border-radius:5px;background:#3a474e;position:relative;overflow:hidden}
+.bar i b{position:absolute;inset:0 auto 0 0;background:var(--ti);border-radius:5px;transition:width .5s}
+.bar.top i b{background:var(--red)}
+.bar em{font-style:normal;text-align:right;color:var(--dim)}
+.feats{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:10px}
+.feats div{background:#1c2327;border-radius:8px;padding:8px 10px}
+.feats b{display:block;font-family:"Barlow Condensed",sans-serif;font-size:22px}
+.feats span{font-size:13px;color:var(--dim)}
+.stage{position:relative;aspect-ratio:16/10;border-radius:12px;overflow:hidden;background:radial-gradient(120% 90% at 50% 20%,#3b4950,#161c1f 70%);touch-action:none}
+.stage video,.stage img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:none}
+.stage.cam video,.stage.photo img{display:block}
+.stage.cam #eng,.stage.photo #eng{opacity:.88}
+#eng{position:absolute;left:0;top:0;width:100%;height:100%;cursor:grab;transform-origin:50% 50%}
+#eng:active{cursor:grabbing}
+.stage .tag{position:absolute;left:10px;bottom:10px;background:#000a;padding:4px 10px;border-radius:6px;font-size:13px;color:#fff;pointer-events:none}
+[data-p]{transition:opacity .3s}
+#eng.focus [data-p]:not(.on){opacity:.45}
+#hlr{fill:none;stroke:var(--red);stroke-width:3;stroke-dasharray:10 6;animation:march 1s linear infinite}
+@keyframes march{to{stroke-dashoffset:-16}}
+@media(prefers-reduced-motion:reduce){#hlr{animation:none}.bar i b{transition:none}}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.ctl label{display:flex;align-items:center;gap:8px;font-size:15px;color:var(--dim)}
+input[type=range]{accent-color:var(--red);width:130px;height:44px}
+.step{background:#1c2327;border-radius:12px;padding:16px;display:grid;gap:8px;border-left:4px solid var(--red)}
+#stepn{font-size:14px;color:var(--dim)}
+.meta{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:15px;color:var(--dim)}
+.meta b{color:var(--ink);font-weight:600}
+.warn{color:#ffb4ae;font-size:15px}
+.nav{display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap}
+ol.list{margin:0;padding-left:1.4em;display:grid;gap:2px}
+ol.list li{padding:4px 0;color:var(--dim);cursor:pointer}
+ol.list li.cur{color:var(--ink);font-weight:600}
+ol.list li.done{text-decoration:line-through;color:#6f7d85}
+.prog{height:6px;background:#3a474e;border-radius:3px;overflow:hidden}
+.prog b{display:block;height:100%;background:var(--ok);transition:width .4s}
+.how{background:#e9ecee;color:#161c1f}
+.how .lab,.how td,.how p.sub{color:#4a565c}
+.flow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:20px}
+@media(max-width:760px){.flow{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.flow div{background:#fff;border-radius:12px;padding:16px;display:grid;gap:6px;align-content:start}
+.flow h3{font-size:21px}
+.flow p{font-size:15px;color:#3c474d}
+table{width:100%;border-collapse:collapse;margin-top:24px;background:#fff;border-radius:12px;overflow:hidden}
+th,td{text-align:left;padding:10px 14px;border-bottom:1px solid #dde2e5;font-size:15px;vertical-align:top}
+th{font-family:"Barlow Condensed",sans-serif;font-size:18px;background:#d9dfe3}
+td:first-child{font-weight:600;color:#161c1f}
+.note{margin-top:18px;font-size:14px;color:#4a565c}
+footer{padding:18px max(4vw,16px);font-size:14px;color:var(--dim)}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid #dde2e5}.stack td{display:flow-root;border:0;padding:3px 12px;padding-inline-start:8.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;font-weight:600;color:#161c1f}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="band"><div class="wrap">
+  <h1>Engine Doctor</h1>
+  <p>Hear the fault. See the repair.</p>
+</div></header>
+
+<main class="band" style="padding-top:12px"><div class="wrap grid">
+  <section class="card" aria-labelledby="h-listen">
+    <div class="head"><h2 id="h-listen">Listen</h2><span id="src">Sample: simulated bearing wear</span></div>
+    <canvas id="spec" aria-label="Frequency spectrum of the engine sound"></canvas>
+    <div class="row">
+      <button class="pri" id="rec">Record 4 s</button>
+      <label class="btn">Upload sound<input type="file" id="aud" accept="audio/*"></label>
+      <button id="replay">Play again</button>
+    </div>
+    <div>
+      <p class="lab" style="margin-bottom:8px">Try a simulated engine (plays and diagnoses):</p>
+      <div class="row chips" id="chips"></div>
+    </div>
+    <p id="status" role="status"></p>
+    <div class="verdict">
+      <div><p class="lab">Diagnosis</p><div id="vname">—</div></div>
+      <div id="vconf">—</div>
+    </div>
+    <p id="vsign"></p>
+    <div class="bars" id="bars"></div>
+    <div class="feats" id="feats"></div>
+  </section>
+
+  <section class="card" aria-labelledby="h-repair">
+    <div class="head"><h2 id="h-repair">Repair</h2><span id="rtitle"></span></div>
+    <div class="stage" id="stage">
+      <video id="cam" playsinline muted></video>
+      <img id="photo" alt="Your engine photo">
+      <svg id="eng" viewBox="0 0 900 380" role="img" aria-label="Cutaway diagram of a turbofan engine with the faulty part highlighted"></svg>
+      <span class="tag" id="mode">Diagram · drag to line it up with the real engine</span>
+    </div>
+    <div class="ctl">
+      <button id="bcam">Live camera</button>
+      <label class="btn">Use photo<input type="file" id="pic" accept="image/*"></label>
+      <button id="bdia" aria-pressed="true">Diagram only</button>
+      <label for="size">Size <input type="range" id="size" min="40" max="170" value="100"></label>
+      <button id="reset">Reset</button>
+    </div>
+    <div class="prog" aria-hidden="true"><b id="prog" style="width:0"></b></div>
+    <div class="step">
+      <p id="stepn"></p>
+      <h3 id="stitle"></h3>
+      <p id="stext"></p>
+      <div class="meta"><span>Part: <b id="spart"></b></span><span>Tools: <b id="stool"></b></span></div>
+      <p class="warn" id="swarn"></p>
+      <div class="nav">
+        <button id="prev">Previous</button>
+        <button id="mark">Mark done</button>
+        <button class="pri" id="next">Next step</button>
+      </div>
+    </div>
+    <ol class="list" id="list"></ol>
+  </section>
+</div></main>
+
+<section class="band how"><div class="wrap">
+  <h2>Every fault has its own sound</h2>
+  <p class="sub" style="margin-top:8px;max-width:70ch">Engine Doctor turns the sound into a frequency spectrum and looks for the signatures that vibration analysts use. The matching repair then appears on the engine.</p>
+  <div class="flow">
+    <div><h3>Capture</h3><p>Record about 4 seconds near the engine with a phone, or upload a clip. Any sample rate works.</p></div>
+    <div><h3>Spectrum</h3><p>An FFT splits the sound into frequencies and finds the shaft speed and the fan blade-pass tone.</p></div>
+    <div><h3>Signatures</h3><p>Harmonics, sidebands, impulsive clicks and loudness flutter are scored for each fault type.</p></div>
+    <div><h3>Repair</h3><p>The likely fault opens a step-by-step guide, with each part highlighted on the engine overlay.</p></div>
+  </div>
+  <table class="stack">
+    <thead><tr><th>Fault</th><th>What you hear</th><th>What the spectrum shows</th><th>Where to look</th></tr></thead>
+    <tbody id="sig"></tbody>
+  </table>
+  <p class="note">Demo sounds are simulated in the page. Recordings are scored with signal-processing rules rather than a model trained on real engine data, so treat the result as a pointer for inspection. This is a training aid: always follow the approved maintenance manual for the aircraft type.</p>
+</div></section>
+<footer>Engine Doctor prototype · sound analysis runs entirely in your browser.</footer>
+
+<script src="src/core.js"></script>
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+const PARTS = {
+  fan:'Fan blades', spinner:'Spinner & balance flange', lpc:'Booster (LP compressor)', hpc:'HP compressor',
+  combustor:'Combustor', fuel:'Fuel nozzles', hpt:'HP turbine', lpt:'LP turbine', nozzle:'Exhaust',
+  shaft:'Main shafts', bearing:'Main bearings', mounts:'Engine mounts', gearbox:'Gearbox & chip detector'
+};
+
+const SAFE = {t:'Make the engine safe', x:'Shut down and wait for the rotors to stop. Fit intake and exhaust covers, pull the start circuit breakers and tag the throttle.', part:'fan', tool:'Warning tags, covers', w:'Stay clear of the intake and exhaust danger areas until the engine is cold and tagged.'};
+
+const FAULTS = {
+  healthy:{name:'Healthy engine', short:'Healthy', part:'fan', time:'10 min',
+    hear:'Steady roar and a clean fan whine', see:'Clean shaft tone, no sidebands, no clicks', where:'—',
+    sign:'Shaft and blade-pass tones are clean. No fault signature stands out.',
+    steps:[
+      {t:'Log the reading', x:'Save this recording with the engine serial number, power setting and date, so later recordings can be compared against it.', part:'fan', tool:'Engine log'},
+      {t:'Compare with the trend', x:'Check whether the 1× level and the blade-pass tone are drifting compared with earlier recordings. A slow rise is an early warning.', part:'shaft', tool:'Trend sheet'},
+      {t:'Plan the next check', x:'Schedule the next acoustic check at the normal inspection interval.', part:'fan', tool:'—'}
+    ]},
+  imbalance:{name:'Fan imbalance', short:'Imbalance', part:'fan', time:'2–3 h',
+    hear:'Deep throb that rises with engine speed', see:'Very strong tone at shaft speed (1×)', where:'Fan blades, spinner weights',
+    sign:'The shaft-speed tone (1×) is far above everything else: a heavy spot on the fan is pulling the rotor around once per turn.',
+    steps:[
+      SAFE,
+      {t:'Inspect every fan blade', x:'Turn the fan slowly by hand and check each blade for bird or debris damage, ice, erosion and missing coating. Check that the blades sit evenly in the disc.', part:'fan', tool:'Torch, inspection mirror'},
+      {t:'Check the balance weights', x:'Look for missing or loose balance screws on the spinner flange and compare them with the last balance record.', part:'spinner', tool:'Balance record'},
+      {t:'Measure the vibration', x:'Fit an accelerometer to the fan case and a speed pickup. Run the engine at the set power and record the 1× level and phase angle.', part:'fan', tool:'Vibration analyser, tachometer', w:'Ground running needs a qualified run-up crew.'},
+      {t:'Fit correction weights', x:'Use the balance calculation to choose the weight size and position, install them on the spinner flange and torque them.', part:'spinner', tool:'Torque wrench, weights'},
+      {t:'Re-run and sign off', x:'Repeat the run. Confirm the 1× level is within limits and record the final weights in the engine log.', part:'fan', tool:'Engine log'}
+    ]},
+  misalign:{name:'Shaft misalignment', short:'Misalignment', part:'shaft', time:'3–5 h',
+    hear:'Harsh, gravelly hum', see:'Strong 2× and 3× harmonics of shaft speed', where:'Mounts, gearbox drive, bearing housings',
+    sign:'The 2× harmonic is louder than the shaft tone itself: a classic sign that the shafts or mounts are out of line.',
+    steps:[
+      SAFE,
+      {t:'Check the engine mounts', x:'Check the front and rear mount bolts for the correct torque and the mount links for cracks or worn bushings.', part:'mounts', tool:'Torque wrench, torch'},
+      {t:'Inspect the gearbox drive', x:'Inspect the accessory gearbox drive shaft and couplings for wear, play or a damaged spline.', part:'gearbox', tool:'Dial gauge'},
+      {t:'Check the bearing housings', x:'Look for oil leaks or fretting at the bearing housings, which can point to a shifted support.', part:'bearing', tool:'Borescope'},
+      {t:'Correct and re-torque', x:'Replace worn mount parts or couplings and torque everything to the manual values.', part:'mounts', tool:'Torque wrench'},
+      {t:'Run a vibration survey', x:'Run the engine and confirm the 2× and 3× levels have dropped back to normal.', part:'shaft', tool:'Vibration analyser'}
+    ]},
+  bearing:{name:'Main bearing wear', short:'Bearing wear', part:'bearing', time:'1–2 h to confirm',
+    hear:'Fine rattle or grinding, like gravel in a tin', see:'Sharp ringing clicks at a rate that is not a multiple of shaft speed', where:'Main bearings, oil system',
+    sign:'Sharp impacts ring at high frequency at a rate that is not a multiple of shaft speed: the pattern of a damaged bearing race.',
+    steps:[
+      SAFE,
+      {t:'Pull the chip detector', x:'Remove the magnetic chip detector from the gearbox and look for metal flakes or fuzz. Keep any debris for the lab.', part:'gearbox', tool:'Clean bag, magnifier', w:'Hot oil can burn. Wait for the engine to cool.'},
+      {t:'Inspect the oil filter', x:'Cut open or inspect the scavenge oil filter for bearing metal.', part:'gearbox', tool:'Filter cutter'},
+      {t:'Send an oil sample', x:'Take an oil sample for lab spectrometric analysis. Rising iron, chromium or silver confirms bearing wear.', part:'bearing', tool:'Sample bottle'},
+      {t:'Borescope the bearing area', x:'Look through the borescope ports near the bearing sumps for heat marks or oil coking.', part:'bearing', tool:'Borescope'},
+      {t:'Remove for shop repair', x:'If wear is confirmed, the engine goes to the shop for bearing replacement. Record the findings and the debris results.', part:'bearing', tool:'Engine log'}
+    ]},
+  blade:{name:'Compressor blade damage', short:'Blade damage', part:'hpc', time:'2–4 h',
+    hear:'Whine that wobbles, with a light scraping tick', see:'Sidebands around the blade-pass tone and clicks once per turn', where:'Compressor blades, rub strips',
+    sign:'Sidebands around the blade-pass tone show uneven blades, and once-per-turn clicks point to a blade tip rubbing the casing.',
+    steps:[
+      SAFE,
+      {t:'Borescope the compressor', x:'Insert the borescope through the compressor ports and turn the rotor slowly to view every blade, stage by stage.', part:'hpc', tool:'Borescope, turning tool'},
+      {t:'Measure the damage', x:'Measure nicks, dents, tears and curled tips, then compare them with the limits in the manual.', part:'hpc', tool:'Borescope measuring tip'},
+      {t:'Check the rub strips', x:'Look for fresh rub tracks on the casing seal and check the tip clearance.', part:'lpc', tool:'Feeler gauge, borescope'},
+      {t:'Blend minor damage', x:'Smooth small nicks inside limits with a borescope blending tool so they cannot crack.', part:'hpc', tool:'Blending tool', w:'Damage beyond limits means blade replacement, not blending.'},
+      {t:'Replace and test', x:'Replace blades that are beyond limits, then do a ground run and record again to confirm the sidebands are gone.', part:'hpc', tool:'Engine log'}
+    ]},
+  combustion:{name:'Combustion instability', short:'Combustion', part:'combustor', time:'3–6 h',
+    hear:'Low rumble with a pulsing, uneven loudness', see:'Broad low-frequency rumble and loudness flutter', where:'Fuel nozzles, combustor liner, igniters',
+    sign:'A broad low rumble with loudness that pulses several times a second: uneven burning in the combustor.',
+    steps:[
+      SAFE,
+      {t:'Check the fuel filter', x:'Check the fuel filter bypass indicator and inspect the element for contamination.', part:'fuel', tool:'Filter wrench', w:'Fuel vapour: no sparks or open flames nearby.'},
+      {t:'Flow test the fuel nozzles', x:'Remove the fuel nozzles and test their flow and spray pattern. Coked or streaky nozzles cause uneven burning.', part:'fuel', tool:'Nozzle flow bench'},
+      {t:'Borescope the combustor', x:'Inspect the combustor liner for cracks, burn-through and hot streaks.', part:'combustor', tool:'Borescope'},
+      {t:'Check the turbine inlet', x:'Look at the HP turbine nozzle guide vanes for heat damage caused by hot streaks.', part:'hpt', tool:'Borescope'},
+      {t:'Replace and ground run', x:'Fit new or cleaned nozzles, leak check, then ground run and record again to confirm the rumble has gone.', part:'combustor', tool:'Engine log'}
+    ]}
+};
+const ORDER = ['healthy','imbalance','misalign','bearing','blade','combustion'];
+
+/* ---------- engine drawing ---------- */
+const C = 175;
+const sym = (x, r, w, p) => `<rect x="${x}" y="${C-r}" width="${w}" height="${2*r}" rx="3" fill="url(#bl)" stroke="#20292e" stroke-width="1.5"/>`;
+function engineSVG(){
+  const hpc = Array.from({length:7}, (_, i) => sym(258 + i*20, 66 - i*4.2, 9)).join('');
+  const lpc = [0,1,2].map(i => sym(184 + i*20, 74, 10)).join('');
+  const hpt = [0,1].map(i => sym(500 + i*18, 46, 9)).join('');
+  const lpt = [0,1,2,3].map(i => sym(546 + i*24, 52 + i*8, 11)).join('');
+  const half = (y) => y; // top-half paths mirrored below
+  const mirror = (d, attrs) => `<path d="${d}" ${attrs}/><path d="${d}" ${attrs} transform="translate(0 ${2*C}) scale(1 -1)"/>`;
+  const labels = [['Fan',150],['Compressor',300],['Combustor',448],['Turbine',590],['Exhaust',720]]
+    .map(([t,x]) => `<text x="${x}" y="372" text-anchor="middle" class="lb">${t}</text>`).join('');
+  return `
+  <defs>
+    <linearGradient id="bl" x1="0" x2="1"><stop offset="0" stop-color="#eef2f4"/><stop offset="1" stop-color="#8d989e"/></linearGradient>
+    <linearGradient id="cw" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#dfe5e8"/><stop offset="1" stop-color="#7d888e"/></linearGradient>
+    <linearGradient id="fl" x1="0" x2="1"><stop offset="0" stop-color="#ffd27a"/><stop offset="1" stop-color="#e8382f"/></linearGradient>
+    <linearGradient id="core" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b363c"/><stop offset=".5" stop-color="#3d4b52"/><stop offset="1" stop-color="#2b363c"/></linearGradient>
+  </defs>
+  <style>.lb{font:600 24px Barlow,sans-serif;fill:#e6ecef}</style>
+  <ellipse cx="420" cy="340" rx="350" ry="8" fill="#000" opacity=".3"/>
+  <rect x="210" y="0" width="390" height="16" rx="4" fill="#4b585f"/>
+  <g data-p="mounts">
+    <path d="M222 14h36l-6 22h-24z" fill="#9aa6ad" stroke="#20292e"/>
+    <path d="M556 14h40l-8 34h-24z" fill="#9aa6ad" stroke="#20292e"/>
+  </g>
+  <!-- bypass duct background -->
+  <path d="M120 44 L600 50 L640 76 L640 274 L600 300 L120 306 Z" fill="#202a2f"/>
+  <!-- core body -->
+  <path d="M168 ${C-82} L250 ${C-76} L402 ${C-50} L406 ${C-64} L492 ${C-64} L496 ${C-52} L540 ${C-56} L640 ${C-90} L680 ${C-84} L680 ${C+84} L640 ${C+90} L540 ${C+56} L496 ${C+52} L492 ${C+64} L406 ${C+64} L402 ${C+50} L250 ${C+76} L168 ${C+82} Z" fill="url(#core)" stroke="#9aa6ad" stroke-width="2"/>
+  <g data-p="lpc">${lpc}</g>
+  <g data-p="hpc">${hpc}</g>
+  <g data-p="combustor">
+    ${mirror(`M408 ${C-30} Q420 ${C-62} 470 ${C-58} Q492 ${C-50} 488 ${C-30} Z`, 'fill="#5a3a33" stroke="#c98a6a" stroke-width="2"')}
+    ${mirror(`M424 ${C-38} Q446 ${C-56} 480 ${C-46} Q470 ${C-36} 424 ${C-38} Z`, 'fill="url(#fl)"')}
+  </g>
+  <g data-p="fuel">
+    ${mirror(`M396 ${C-48} h18 v8 h-18 z`, 'fill="#e2b04a" stroke="#20292e"')}
+  </g>
+  <g data-p="hpt">${hpt}</g>
+  <g data-p="lpt">${lpt}</g>
+  <g data-p="shaft"><rect x="130" y="${C-5}" width="530" height="10" rx="3" fill="#b9c3c8" stroke="#20292e"/></g>
+  <g data-p="bearing">
+    ${[168,252,532].map(x => `<circle cx="${x}" cy="${C}" r="11" fill="#2b363c" stroke="#e6ecef" stroke-width="3"/><circle cx="${x}" cy="${C}" r="4" fill="#e6ecef"/>`).join('')}
+  </g>
+  <g data-p="nozzle">
+    <path d="M660 ${C-30} Q740 ${C-16} 790 ${C} Q740 ${C+16} 660 ${C+30} Z" fill="url(#cw)" stroke="#20292e"/>
+  </g>
+  <!-- nacelle (cut away) -->
+  ${mirror(`M58 66 Q66 34 120 30 L600 40 Q640 46 662 70 L640 76 Q616 58 596 58 L130 50 Q96 52 80 68 Z`, 'fill="url(#cw)" stroke="#20292e" stroke-width="1.5"')}
+  <g data-p="spinner"><path d="M72 ${C} Q84 ${C-44} 134 ${C-48} L134 ${C+48} Q84 ${C+44} 72 ${C} Z" fill="url(#cw)" stroke="#20292e"/><circle cx="128" cy="${C-38}" r="3" fill="#20292e"/><circle cx="128" cy="${C+38}" r="3" fill="#20292e"/></g>
+  <g data-p="fan">
+    <rect x="136" y="52" width="24" height="${2*C-104}" rx="10" fill="url(#bl)" stroke="#20292e" stroke-width="1.5"/>
+    ${[80,110,140,210,240,270].map(y => `<line x1="140" x2="156" y1="${y}" y2="${y+6}" stroke="#6c777d"/>`).join('')}
+  </g>
+  <g data-p="gearbox">
+    <line x1="232" y1="${C+80}" x2="232" y2="318" stroke="#9aa6ad" stroke-width="5"/>
+    <rect x="196" y="314" width="84" height="22" rx="5" fill="#9aa6ad" stroke="#20292e"/>
+    <circle cx="268" cy="325" r="5" fill="#e2b04a"/>
+  </g>
+  ${labels}
+  <g id="hl" display="none">
+    <rect id="hlr" rx="10"/>
+    <rect id="hlbg" rx="6" fill="#e8382f"/>
+    <text id="hlt" fill="#fff" style="font:700 26px Barlow,sans-serif" text-anchor="middle"></text>
+  </g>`;
+}
+const eng = $('#eng');
+eng.innerHTML = engineSVG();
+
+function highlight(p){
+  eng.querySelectorAll('[data-p]').forEach(g => g.classList.toggle('on', g.dataset.p === p));
+  eng.classList.toggle('focus', !!p);
+  const g = eng.querySelector(`[data-p="${p}"]`), hl = $('#hl');
+  if (!g) { hl.setAttribute('display','none'); return; }
+  const b = g.getBBox(), pad = 8;
+  const r = $('#hlr');
+  r.setAttribute('x', b.x - pad); r.setAttribute('y', b.y - pad);
+  r.setAttribute('width', b.width + 2*pad); r.setAttribute('height', b.height + 2*pad);
+  const label = PARTS[p] || p, w = label.length * 13.5 + 28;
+  let cx = Math.max(w/2 + 4, Math.min(900 - w/2 - 4, b.x + b.width/2));
+  let ty = b.y - pad - 44; if (ty < 2) ty = b.y + b.height + pad + 6;
+  const bg = $('#hlbg'); bg.setAttribute('x', cx - w/2); bg.setAttribute('y', ty); bg.setAttribute('width', w); bg.setAttribute("height", 38);
+  const t = $('#hlt'); t.setAttribute('x', cx); t.setAttribute("y", ty + 28); t.textContent = label;
+  hl.setAttribute('display', '');
+  hl.parentNode.appendChild(hl);
+}
+
+/* ---------- repair guide ---------- */
+let cur = 'bearing', step = 0, done = {};
+function setFault(k){
+  if (k !== cur) { cur = k; step = 0; done = {}; }
+  $('#rtitle').textContent = `${FAULTS[cur].name} · about ${FAULTS[cur].time}`;
+  renderStep();
+}
+function renderStep(){
+  const f = FAULTS[cur], s = f.steps[step];
+  $('#stepn').textContent = `Step ${step + 1} of ${f.steps.length}`;
+  $('#stitle').textContent = s.t;
+  $('#stext').textContent = s.x;
+  $('#spart').textContent = PARTS[s.part] || '—';
+  $('#stool').textContent = s.tool || '—';
+  $('#swarn').textContent = s.w ? 'Caution: ' + s.w : '';
+  $('#prev').disabled = step === 0;
+  $('#next').textContent = step === f.steps.length - 1 ? 'Finish' : 'Next step';
+  $('#mark').textContent = done[step] ? 'Undo done' : 'Mark done';
+  $('#list').innerHTML = f.steps.map((x, i) => `<li data-i="${i}" class="${i === step ? 'cur' : ''} ${done[i] ? 'done' : ''}">${esc(x.t)}</li>`).join('');
+  $('#prog').style.width = (Object.values(done).filter(Boolean).length / f.steps.length * 100) + '%';
+  highlight(s.part);
+}
+$('#prev').onclick = () => { if (step > 0) { step--; renderStep(); } };
+$('#next').onclick = () => { done[step] = true; if (step < FAULTS[cur].steps.length - 1) step++; renderStep(); };
+$('#mark').onclick = () => { done[step] = !done[step]; renderStep(); };
+$('#list').onclick = e => { const li = e.target.closest('li'); if (li) { step = +li.dataset.i; renderStep(); } };
+
+/* ---------- AR stage ---------- */
+const stage = $('#stage'), cam = $('#cam'), photo = $('#photo');
+let tf = {x:0, y:0, s:1}, stream = null;
+const applyTf = () => eng.style.transform = `translate(${tf.x}px,${tf.y}px) scale(${tf.s})`;
+function setMode(m, text){
+  stage.classList.toggle('cam', m === 'cam'); stage.classList.toggle('photo', m === 'photo');
+  $('#bdia').setAttribute('aria-pressed', m === 'dia'); $('#bcam').setAttribute('aria-pressed', m === 'cam');
+  if (m !== 'cam' && stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+  $('#mode').textContent = text;
+}
+$('#bcam').onclick = async () => {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}, audio:false});
+    cam.srcObject = stream; await cam.play();
+    setMode('cam', 'Live camera · drag and resize the overlay onto the engine');
+  } catch (e) {
+    setStatus("The camera isn't available here. Use a photo of the engine instead.");
+  }
+};
+$('#pic').onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  photo.src = URL.createObjectURL(f);
+  setMode('photo', 'Your photo · drag and resize the overlay onto the engine');
+};
+$('#bdia').onclick = () => setMode('dia', 'Diagram · drag to line it up with the real engine');
+$('#size').oninput = e => { tf.s = e.target.value / 100; applyTf(); };
+$('#reset').onclick = () => { tf = {x:0, y:0, s:1}; $('#size').value = 100; applyTf(); };
+let drag = null;
+eng.addEventListener('pointerdown', e => { drag = {x:e.clientX - tf.x, y:e.clientY - tf.y}; eng.setPointerCapture(e.pointerId); });
+eng.addEventListener('pointermove', e => { if (!drag) return; tf.x = e.clientX - drag.x; tf.y = e.clientY - drag.y; applyTf(); });
+eng.addEventListener('pointerup', () => drag = null);
+eng.addEventListener('pointercancel', () => drag = null);
+
+/* ---------- sound ---------- */
+let ac = null, last = null, spec = null, live = null;
+const setStatus = t => $('#status').textContent = t;
+function actx(){ if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); return ac; }
+function play(x, sr){
+  try {
+    const c = actx(), b = c.createBuffer(1, x.length, sr); b.copyToChannel(x, 0);
+    const s = c.createBufferSource(); s.buffer = b; s.connect(c.destination); s.start();
+    setStatus('Playing…'); s.onended = () => { if ($('#status').textContent === 'Playing…') setStatus(''); };
+  } catch (e) { setStatus('Sound playback is blocked here, but the analysis still ran.'); }
+}
+function run(x, sr, label){
+  last = {x, sr};
+  const r = ED.analyze(x, sr);
+  spec = r; live = null; paint();
+  $('#src').textContent = label;
+  const f = FAULTS[r.verdict];
+  $('#vname').textContent = f.name;
+  $('#vconf').textContent = Math.round(r.scores[r.verdict] * 100) + '%';
+  $('#vsign').textContent = f.sign;
+  const ks = ORDER.slice().sort((a, b) => r.scores[b] - r.scores[a]);
+  $('#bars').innerHTML = ks.map(k => `<div class="bar ${k === r.verdict ? 'top' : ''}"><span>${FAULTS[k].short}</span><i><b style="width:${(r.scores[k]*100).toFixed(1)}%"></b></i><em>${Math.round(r.scores[k]*100)}%</em></div>`).join('');
+  const q = r.feat;
+  const items = [
+    [q.f1 ? Math.round(q.f1 * 60).toLocaleString() + ' rpm' : '—', 'Shaft speed'],
+    [q.bpf ? (q.bpf / 1000).toFixed(2) + ' kHz' : '—', 'Blade-pass tone'],
+    [q.kurt.toFixed(1), 'Impulsiveness (3 = smooth)'],
+    [Math.round(q.cv * 100) + '%', 'Loudness flutter']
+  ];
+  $('#feats').innerHTML = items.map(([v, l]) => `<div><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join('');
+  setFault(r.verdict);
+}
+
+$('#chips').innerHTML = ORDER.map(k => `<button data-k="${k}">${FAULTS[k].short}</button>`).join('');
+$('#chips').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const k = b.dataset.k, x = ED.synth(k, 22050, 3, 1 + Math.floor(Math.random() * 1e6));
+  play(x, 22050);
+  run(x, 22050, `Sample: simulated ${FAULTS[k].name.toLowerCase()}`);
+};
+$('#replay').onclick = () => { if (last) play(last.x, last.sr); };
+
+$('#aud').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  setStatus('Reading the recording…');
+  try {
+    const buf = await f.arrayBuffer();
+    const oc = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 1, 44100);
+    const a = await oc.decodeAudioData(buf);
+    const n = a.length, x = new Float32Array(n);
+    for (let c = 0; c < a.numberOfChannels; c++) { const d = a.getChannelData(c); for (let i = 0; i < n; i++) x[i] += d[i] / a.numberOfChannels; }
+    if (n < a.sampleRate * 0.5) { setStatus('That clip is too short. Use at least 1 second, ideally 4.'); return; }
+    setStatus('');
+    run(x, a.sampleRate, 'Your file: ' + f.name);
+  } catch (err) { setStatus("That file couldn't be read as audio. Try a WAV or MP3."); }
+  e.target.value = '';
+};
+
+$('#rec').onclick = async () => {
+  let st;
+  try {
+    st = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false, noiseSuppression:false, autoGainControl:false}});
+  } catch (e) { setStatus("The microphone isn't available here. Upload a recording of the engine instead."); return; }
+  const c = actx(), src = c.createMediaStreamSource(st), an = c.createAnalyser();
+  an.fftSize = 4096; src.connect(an);
+  const sp = c.createScriptProcessor(4096, 1, 1), chunks = [];
+  sp.onaudioprocess = e => chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+  src.connect(sp); sp.connect(c.destination);
+  const fd = new Float32Array(an.frequencyBinCount);
+  live = {an, fd, sr:c.sampleRate};
+  $('#rec').disabled = true;
+  const t0 = performance.now();
+  const tick = () => {
+    if (!live) return;
+    const left = Math.max(0, 4 - (performance.now() - t0) / 1000);
+    setStatus(`Recording… ${left.toFixed(1)} s`);
+    an.getFloatFrequencyData(fd); paint();
+    if (left > 0) requestAnimationFrame(tick); else finish();
+  };
+  const finish = () => {
+    sp.disconnect(); src.disconnect(); st.getTracks().forEach(t => t.stop());
+    $('#rec').disabled = false; setStatus('');
+    const n = chunks.reduce((a, b) => a + b.length, 0), x = new Float32Array(n); let o = 0;
+    chunks.forEach(ch => { x.set(ch, o); o += ch.length; });
+    run(x, c.sampleRate, 'Your recording');
+  };
+  requestAnimationFrame(tick);
+};
+
+/* ---------- spectrum ---------- */
+const cv = $('#spec');
+function paint(){
+  const w = cv.clientWidth, h = cv.clientHeight, d = window.devicePixelRatio || 1;
+  if (!w) return;
+  cv.width = w * d; cv.height = h * d;
+  const g = cv.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h);
+  const L = 8, R = w - 8, T = 30, B = h - 22, fmin = 20;
+  const fmax = live ? Math.min(8000, live.sr / 2) : spec ? Math.min(8000, spec.df * spec.P.length) : 8000;
+  const lx = f => L + Math.log(f / fmin) / Math.log(fmax / fmin) * (R - L);
+  g.font = '12px Barlow, sans-serif'; g.textAlign = 'center';
+  [50,100,200,500,1000,2000,5000].filter(f => f < fmax).forEach(f => {
+    const x = lx(f); g.strokeStyle = '#2a3439'; g.beginPath(); g.moveTo(x, T); g.lineTo(x, B); g.stroke();
+    g.fillStyle = '#7d8a91'; g.fillText(f >= 1000 ? f / 1000 + ' kHz' : f + ' Hz', x, h - 6);
+  });
+  // collect dB per pixel column
+  let get, nb, df;
+  if (live) { nb = live.fd.length; df = live.sr / (2 * nb); get = k => live.fd[k]; }
+  else if (spec) { nb = spec.P.length; df = spec.df; get = k => 10 * Math.log10(spec.P[k]); }
+  else return;
+  const cols = []; let mx = -1e9;
+  for (let x = Math.ceil(L); x <= R; x++) {
+    const f0 = fmin * Math.pow(fmax / fmin, (x - L) / (R - L)), f1 = fmin * Math.pow(fmax / fmin, (x + 1 - L) / (R - L));
+    let k0 = Math.max(1, Math.floor(f0 / df)), k1 = Math.max(k0, Math.floor(f1 / df)), v = -1e9;
+    for (let k = k0; k <= k1 && k < nb; k++) v = Math.max(v, get(k));
+    cols.push([x, v]); if (v > mx) mx = v;
+  }
+  const range = 70, ly = v => B - Math.max(0, Math.min(1, (v - (mx - range)) / range)) * (B - T);
+  const grad = g.createLinearGradient(0, T, 0, B); grad.addColorStop(0, 'rgba(127,196,232,.55)'); grad.addColorStop(1, 'rgba(127,196,232,.04)');
+  g.beginPath(); g.moveTo(cols[0][0], B); cols.forEach(([x, v]) => g.lineTo(x, ly(v))); g.lineTo(cols[cols.length - 1][0], B); g.closePath();
+  g.fillStyle = grad; g.fill();
+  g.beginPath(); cols.forEach(([x, v], i) => i ? g.lineTo(x, ly(v)) : g.moveTo(x, ly(v))); g.strokeStyle = '#9fd6f2'; g.lineWidth = 1.5; g.stroke();
+  if (spec && !live) {
+    const q = spec.feat, marks = [];
+    if (q.f1) { marks.push([q.f1, '1× shaft']); marks.push([2 * q.f1, '2×']); }
+    if (q.bpf) marks.push([q.bpf, 'Blade pass']);
+    let lastX = -1e9, row = 0;
+    marks.filter(m => m[0] < fmax).forEach(([f, t]) => {
+      const x = lx(f);
+      row = x - lastX < 70 ? 1 - row : 0; lastX = x;
+      g.strokeStyle = '#e8382f'; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(x, T - 4 + row * 0); g.lineTo(x, B); g.stroke(); g.setLineDash([]);
+      g.fillStyle = '#ffb4ae'; g.font = '600 13px Barlow, sans-serif';
+      g.textAlign = x > R - 50 ? 'right' : x < L + 40 ? 'left' : 'center';
+      g.fillText(t, x, 14 + row * 14);
+    });
+  }
+}
+const ro = new ResizeObserver(paint); ro.observe(cv);
+
+/* ---------- signature table ---------- */
+$('#sig').innerHTML = ORDER.slice(1).map(k => { const f = FAULTS[k]; return `<tr><td>${esc(f.name)}</td><td>${esc(f.hear)}</td><td>${esc(f.see)}</td><td>${esc(f.where)}</td></tr>`; }).join('');
+
+/* ---------- open mid-use ---------- */
+run(ED.synth('bearing', 22050, 3, 7), 22050, 'Sample: simulated main bearing wear');
+}
+</script>
+</body>
+</html>
